@@ -2,39 +2,49 @@
 import Header from '@/components/common/Header.astro';
 import Footer from '@/components/common/Footer.astro';
 import { siteConfig } from '@/config/site';
+import { getLangFromUrl } from '@/i18n/utils';
+import { LOCALE_HTML_LANG } from '@/i18n/config';
 import '@/styles/global.css';
 import 'katex/dist/katex.min.css';
 
 /**
- * BaseLayout Component
- * Master HTML document wrapper containing head metadata, theme initialization, and main layout structure.
+ * BaseLayout — editorial document shell (light-only, no sidebar).
+ * Header variant defaults to the full site navigation; detail pages pass
+ * `headerVariant="detail"` with a contextual back link.
  */
 interface Props {
   title?: string;
   description?: string;
   image?: string;
   canonicalUrl?: string;
+  headerVariant?: 'site' | 'detail';
+  backHref?: string;
+  backLabel?: string;
 }
 
 const {
   title = siteConfig.title,
   description = siteConfig.description,
   image = siteConfig.author.avatar,
-  canonicalUrl = Astro.url.href
+  canonicalUrl = Astro.url.href,
+  headerVariant = 'site',
+  backHref,
+  backLabel
 } = Astro.props;
 
+const lang = getLangFromUrl(Astro.url);
 const siteUrl = siteConfig.url;
 const ogImage = image.startsWith('http') ? image : `${siteUrl}${image}`;
 ---
 
 <!doctype html>
-<html lang="en" class="scroll-smooth">
+<html lang={LOCALE_HTML_LANG[lang]} class="scroll-smooth">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" type="image/png" href={siteConfig.favicon || "/logo.png"} />
-    <link rel="shortcut icon" type="image/png" href={siteConfig.favicon || "/logo.png"} />
-    <link rel="apple-touch-icon" href={siteConfig.logo || "/logo.png"} />
+    <link rel="icon" type="image/png" href={siteConfig.favicon || '/logo.png'} />
+    <link rel="shortcut icon" type="image/png" href={siteConfig.favicon || '/logo.png'} />
+    <link rel="apple-touch-icon" href={siteConfig.logo || '/logo.png'} />
 
     <!-- Canonical & SEO Meta -->
     <title>{title}</title>
@@ -59,58 +69,56 @@ const ogImage = image.startsWith('http') ? image : `${siteUrl}${image}`;
     <meta name="twitter:image" content={ogImage} />
 
     <!-- Feeds & Sitemap -->
-    <link rel="alternate" type="application/rss+xml" title={`${siteConfig.name} - RSS Feed`} href="/rss.xml" />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title={`${siteConfig.name} - RSS Feed`}
+      href="/rss.xml"
+    />
     <link rel="sitemap" href="/sitemap-index.xml" />
 
-    <!-- Anti-FOUC Theme Switcher Initialization -->
-    <script is:inline>
-      (function () {
-        const storedTheme = localStorage.getItem('theme');
-        // Default to Light Mode as per PRD specifications
-        const theme = storedTheme || 'light';
-        if (theme === 'dark') {
-          document.documentElement.classList.add('dark');
-          document.documentElement.setAttribute('data-theme', 'dark');
-        } else {
-          document.documentElement.classList.remove('dark');
-          document.documentElement.setAttribute('data-theme', 'light');
-        }
-      })();
-    </script>
-
-    <!-- Google tag (gtag.js) -->
+    <!-- Google Tag Manager -->
     {
-      siteConfig.analytics?.google_tag_id && (
+      siteConfig.analytics?.gtm_container_id && (
         <>
-          <script
-            is:inline
-            async
-            src={`https://www.googletagmanager.com/gtag/js?id=${siteConfig.analytics.google_tag_id}`}
-          ></script>
+          <script is:inline async src={`https://www.googletagmanager.com/gtm.js?id=${siteConfig.analytics.gtm_container_id}`}></script>
           <script
             is:inline
             set:html={`
               window.dataLayer = window.dataLayer || [];
               function gtag(){dataLayer.push(arguments);}
               gtag('js', new Date());
-
-              gtag('config', '${siteConfig.analytics.google_tag_id}');
             `}
           ></script>
         </>
       )
     }
   </head>
-  <body class="flex min-h-screen flex-col overflow-x-hidden bg-slate-50 text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
-    <!-- Header Navigation -->
-    <Header />
-
-    <!-- Main Content Slot -->
-    <main class="flex-1">
-      <slot />
-    </main>
-
-    <!-- Global Footer -->
-    <Footer />
+  <body class="bg-light-surface text-light-on-surface antialiased">
+    <!-- Google Tag Manager (noscript) -->
+    {
+      siteConfig.analytics?.gtm_container_id && (
+        <noscript>
+          <iframe
+            src={`https://www.googletagmanager.com/ns.html?id=${siteConfig.analytics.gtm_container_id}`}
+            height="0"
+            width="0"
+            style="display:none;visibility:hidden"
+          />
+        </noscript>
+      )
+    }
+    <div class="min-h-screen flex flex-col">
+      <Header
+        lang={lang}
+        variant={headerVariant}
+        backHref={backHref}
+        backLabel={backLabel}
+      />
+      <main class="flex-1 max-w-4xl w-full mx-auto px-gutter-lg md:px-gutter-xl">
+        <slot />
+      </main>
+      <Footer lang={lang} />
+    </div>
   </body>
 </html>

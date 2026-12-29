@@ -1,0 +1,357 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { siteConfig } from '@/config/site';
+import { getExternalProfiles, getContactEmail } from '@/config/navigation';
+import { archivePath, projectDetailPath, talkDetailPath, writingDetailPath } from '@/config/routes';
+import { localeStaticPaths, useTranslations } from '@/i18n/utils';
+import type { Locale } from '@/i18n/config';
+import {
+  entrySlug,
+  getAllArticles,
+  getAllTalks,
+  getWorkIndex
+} from '@/utils/content';
+import { formatShortDate, formatShortMonthYear, formatTalkDate } from '@/utils/date';
+
+export function getStaticPaths() {
+  return localeStaticPaths();
+}
+
+const lang = Astro.params.lang as Locale;
+const t = useTranslations(lang);
+
+const [allArticles, allWork, allTalks] = await Promise.all([
+  getAllArticles(),
+  getWorkIndex(),
+  getAllTalks()
+]);
+
+const articles = allArticles.slice(0, siteConfig.pagination.homeWritingLimit);
+const projects = allWork.slice(0, siteConfig.pagination.homeProjectsLimit);
+const talks = allTalks.slice(0, siteConfig.pagination.homeTalksLimit);
+
+const profiles = getExternalProfiles();
+const email = getContactEmail();
+
+const nameWords = siteConfig.author.name.trim().split(/\s+/);
+const firstName = nameWords[0] ?? '';
+const restName = nameWords.slice(1).join(' ');
+
+// Categories present in the visible cards only — filters never lead to an empty list.
+const visibleCategories = Array.from(
+  new Set(articles.map((article) => article.data.category).filter(Boolean))
+).sort();
+
+const FILTER_ACTIVE =
+  'filter-btn font-body text-body-md text-light-on-surface border-b-2 border-light-primary pb-gutter-xs transition-colors duration-state-change ease-state-change';
+const FILTER_INACTIVE =
+  'filter-btn font-body text-body-md text-light-on-surface-variant border-b-2 border-transparent pb-gutter-xs hover:text-light-on-surface transition-colors duration-state-change ease-state-change';
+---
+
+<BaseLayout title={siteConfig.title} description={t('home.bio')}>
+  <!-- Hero Section -->
+  <section
+    id="tentang"
+    class="py-gutter-xl md:py-section grid grid-cols-1 md:grid-cols-12 gap-gutter-xl items-start"
+  >
+    <div class="min-w-0 md:col-span-8 flex flex-col items-start gap-gutter-md">
+      <p class="font-label text-label-sm text-light-secondary uppercase">
+        {t('home.eyebrow')}
+      </p>
+
+      <h1
+        class="font-display text-display-lg-mobile md:text-display-lg text-light-on-surface text-balance"
+      >
+        <span>{t('home.greeting')}</span> {firstName}
+        {
+          restName && (
+            <span class="text-light-on-surface-variant">{restName}.</span>
+          )
+        }
+      </h1>
+
+      <p
+        class="font-body text-body-lg text-light-on-surface-variant text-pretty max-w-prose"
+      >
+        {t('home.bio')}
+      </p>
+
+      <div class="flex flex-wrap items-center gap-gutter-lg pt-gutter-sm">
+        {
+          profiles.map((profile) => (
+            <a
+              href={profile.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="font-body text-body-md text-light-on-surface underline underline-offset-4 decoration-light-outline-variant hover:text-light-primary hover:decoration-light-primary transition-colors duration-state-change ease-state-change"
+            >
+              {profile.name}
+            </a>
+          ))
+        }
+        {
+          email && (
+            <a
+              href={email.href}
+              class="font-body text-body-md text-light-on-surface underline underline-offset-4 decoration-light-outline-variant hover:text-light-primary hover:decoration-light-primary transition-colors duration-state-change ease-state-change"
+            >
+              {email.label}
+            </a>
+          )
+        }
+      </div>
+    </div>
+
+    <div class="min-w-0 md:col-span-4">
+      <div
+        class="rounded overflow-hidden border border-light-outline-variant bg-light-surface-container-low"
+      >
+        <img
+          src={siteConfig.author.avatar}
+          alt={t('home.portraitAlt')}
+          class="w-full aspect-square object-cover"
+        />
+      </div>
+    </div>
+  </section>
+
+  <!-- Writing Section -->
+  <section
+    id="tulisan"
+    class="py-gutter-xl md:py-section border-t border-light-outline-variant flex flex-col gap-gutter-lg"
+  >
+    <div class="flex flex-wrap items-baseline justify-between gap-gutter-md">
+      <h2 class="font-headline text-headline-lg text-light-on-surface">
+        {t('home.writingHeading')}
+      </h2>
+
+      <div
+        class="flex flex-wrap items-center gap-gutter-lg"
+        role="group"
+        aria-label={t('home.filterLabel')}
+      >
+        <button
+          type="button"
+          aria-pressed="true"
+          data-filter="all"
+          class={FILTER_ACTIVE}
+        >
+          {t('home.filterAll')}
+        </button>
+        {
+          visibleCategories.map((category) => (
+            <button
+              type="button"
+              aria-pressed="false"
+              data-filter={category}
+              class={FILTER_INACTIVE}
+            >
+              {category}
+            </button>
+          ))
+        }
+      </div>
+    </div>
+
+    {
+      articles.length === 0 ? (
+        <p class="py-gutter-xl font-body text-body-md text-light-on-surface-variant text-center border-t border-b border-light-outline-variant">
+          {t('home.empty')}
+        </p>
+      ) : (
+        <div
+          id="writings-list"
+          class="divide-y divide-light-outline-variant border-t border-b border-light-outline-variant"
+        >
+          {articles.map((article) => (
+            <a
+              href={writingDetailPath(entrySlug(article.id), lang)}
+              data-category={article.data.category}
+              class="writing-card group py-gutter-lg grid grid-cols-1 md:grid-cols-12 gap-gutter-sm md:gap-gutter-lg items-center"
+            >
+              <span class="md:col-span-3 font-label text-label-sm text-light-on-surface-variant tabular-nums">
+                {formatShortDate(article.data.date, lang)} · {article.data.category}
+              </span>
+              <div class="md:col-span-9 flex flex-col gap-gutter-xs">
+                <h3 class="font-title text-title-lg text-light-on-surface group-hover:text-light-primary transition-colors duration-state-change ease-state-change">
+                  {article.data.title}
+                </h3>
+                <p class="font-body text-body-md text-light-on-surface-variant text-pretty">
+                  {article.data.summary}
+                </p>
+              </div>
+            </a>
+          ))}
+        </div>
+      )
+    }
+
+    <div class="flex justify-end">
+      <a
+        href={archivePath(lang, 'writing')}
+        class="font-body text-body-md text-light-primary underline underline-offset-4 hover:text-light-primary-container transition-colors duration-state-change ease-state-change"
+      >
+        {t('home.viewAllWriting')}
+      </a>
+    </div>
+  </section>
+
+  <!-- Projects & Research Section -->
+  <section
+    id="proyek"
+    class="py-gutter-xl md:py-section flex flex-col gap-gutter-lg"
+  >
+    <h2 class="font-headline text-headline-lg text-light-on-surface">
+      {t('home.projectsHeading')}
+    </h2>
+
+    {
+      projects.length === 0 ? (
+        <p class="py-gutter-xl font-body text-body-md text-light-on-surface-variant text-center border-t border-b border-light-outline-variant">
+          {t('home.empty')}
+        </p>
+      ) : (
+        <div class="grid grid-cols-1 md:grid-cols-3 items-stretch gap-gutter-xl">
+          {projects.map((item) => {
+            const slug = entrySlug(item.id);
+            const isProject = item.kind === 'project';
+            const href = isProject
+              ? projectDetailPath(slug, lang)
+              : item.url ?? archivePath(lang, 'projects');
+            const meta = [String(item.year), item.role]
+              .filter(Boolean)
+              .join(' · ');
+
+            return (
+              <article class="border-t border-light-outline-variant pt-gutter-md flex flex-col justify-between gap-gutter-md">
+                <div class="flex flex-col gap-gutter-xs">
+                  <span class="font-label text-label-sm text-light-on-surface-variant tabular-nums">
+                    {meta}
+                  </span>
+                  <h3 class="font-headline text-headline-md text-light-on-surface">
+                    <a
+                      href={href}
+                      target={isProject ? undefined : '_blank'}
+                      rel={isProject ? undefined : 'noopener noreferrer'}
+                      class="text-light-on-surface hover:text-light-primary transition-colors duration-state-change ease-state-change"
+                    >
+                      {item.title}
+                    </a>
+                  </h3>
+                  <p class="font-body text-body-md text-light-on-surface-variant text-balance">
+                    {item.summary}
+                  </p>
+                </div>
+                <div class="flex items-center">
+                  <span class="font-label text-label-sm text-light-secondary">
+                    {item.tags.join(', ')}
+                  </span>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )
+    }
+
+    <div class="flex justify-end">
+      <a
+        href={archivePath(lang, 'projects')}
+        class="font-body text-body-md text-light-primary underline underline-offset-4 hover:text-light-primary-container transition-colors duration-state-change ease-state-change"
+      >
+        {t('home.viewAllProjects')}
+      </a>
+    </div>
+  </section>
+
+  <!-- Talks Section -->
+  <section
+    id="talks"
+    class="py-gutter-xl md:py-section border-t border-light-outline-variant flex flex-col gap-gutter-lg"
+  >
+    <h2 class="font-headline text-headline-lg text-light-on-surface">
+      {t('home.talksHeading')}
+    </h2>
+
+    {
+      talks.length === 0 ? (
+        <p class="py-gutter-xl font-body text-body-md text-light-on-surface-variant text-center border-t border-b border-light-outline-variant">
+          {t('home.empty')}
+        </p>
+      ) : (
+        <div class="divide-y divide-light-outline-variant border-t border-b border-light-outline-variant">
+          {talks.map((talk) => {
+            const href = talkDetailPath(entrySlug(talk.id), lang);
+            const meta = [formatTalkDate(talk.data.date, lang, talk.data.dateLabel), talk.data.type]
+              .filter(Boolean)
+              .join(' · ');
+            const venue = [talk.data.host, talk.data.event]
+              .filter(Boolean)
+              .join(' · ');
+
+            return (
+              <div class="py-gutter-lg grid grid-cols-1 md:grid-cols-12 gap-gutter-sm md:gap-gutter-lg items-center">
+                <span class="md:col-span-3 font-label text-label-sm text-light-on-surface-variant tabular-nums">
+                  {meta}
+                </span>
+                <div class="md:col-span-7 flex flex-col gap-gutter-xs">
+                  <h3 class="font-title text-title-lg text-light-on-surface">
+                    {talk.data.title}
+                  </h3>
+                  <p class="font-body text-body-md text-light-on-surface-variant">
+                    {venue}
+                  </p>
+                </div>
+                <div class="md:col-span-2 md:text-right">
+                  <a
+                    href={href}
+                    class="font-body text-body-md text-light-primary underline underline-offset-4 hover:text-light-primary-container transition-colors duration-state-change ease-state-change"
+                  >
+                    {t('action.slides')}
+                  </a>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )
+    }
+
+    <div class="flex justify-end">
+      <a
+        href={archivePath(lang, 'talks')}
+        class="font-body text-body-md text-light-primary underline underline-offset-4 hover:text-light-primary-container transition-colors duration-state-change ease-state-change"
+      >
+        {t('home.viewAllTalks')}
+      </a>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  const FILTER_ACTIVE =
+    'filter-btn font-body text-body-md text-light-on-surface border-b-2 border-light-primary pb-gutter-xs transition-colors duration-state-change ease-state-change';
+  const FILTER_INACTIVE =
+    'filter-btn font-body text-body-md text-light-on-surface-variant border-b-2 border-transparent pb-gutter-xs hover:text-light-on-surface transition-colors duration-state-change ease-state-change';
+
+  const filterButtons = Array.from(document.querySelectorAll('.filter-btn'));
+  const writingCards = Array.from(document.querySelectorAll('.writing-card'));
+
+  filterButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const filter = btn.getAttribute('data-filter') || 'all';
+
+      filterButtons.forEach((b) => {
+        const isActive = b === btn;
+        b.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+        b.className = isActive ? FILTER_ACTIVE : FILTER_INACTIVE;
+      });
+
+      writingCards.forEach((card) => {
+        const category = card.getAttribute('data-category');
+        const visible = filter === 'all' || category === filter;
+        card.toggleAttribute('hidden', !visible);
+      });
+    });
+  });
+</script>

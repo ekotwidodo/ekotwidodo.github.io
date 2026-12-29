@@ -1,0 +1,188 @@
+---
+import { render } from 'astro:content';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { siteConfig } from '@/config/site';
+import { LOCALES, type Locale } from '@/i18n/config';
+import { localizePath, useTranslations } from '@/i18n/utils';
+import { entrySlug, getAllProjects, type ProjectEntry } from '@/utils/content';
+import { formatShortMonthYear } from '@/utils/date';
+
+export async function getStaticPaths() {
+  const projects = await getAllProjects();
+  return projects.flatMap((project) =>
+    LOCALES.map((lang) => ({
+      params: { lang, slug: entrySlug(project.id) },
+      props: { project }
+    }))
+  );
+}
+
+interface Props {
+  project: ProjectEntry;
+}
+
+const { project } = Astro.props;
+const lang = Astro.params.lang as Locale;
+const t = useTranslations(lang);
+
+const { Content } = await render(project);
+
+const year = new Date(project.data.date).getFullYear();
+const statusLabel = t(`project.status.${project.data.status}`);
+
+// Live demo takes precedence as the primary destination; the repository is
+// rendered as a secondary action when both URLs are present.
+const links = [
+  ...(project.data.demoUrl
+    ? [{ href: project.data.demoUrl, label: t('action.open'), primary: true }]
+    : []),
+  ...(project.data.repoUrl
+    ? [{ href: project.data.repoUrl, label: t('action.repo'), primary: !project.data.demoUrl }]
+    : [])
+];
+
+const bibtexMatch = project.body?.match(/```bibtex\s*\n([\s\S]*?)```/i);
+const bibtex = bibtexMatch ? bibtexMatch[1].trim() : '';
+
+const attributes = [
+  { label: t('project.role'), value: project.data.role },
+  { label: t('project.status'), value: statusLabel },
+  { label: t('project.year'), value: formatShortMonthYear(project.data.date, lang) },
+  { label: t('project.stack'), value: project.data.technologies.join(', ') }
+].filter((attr) => attr.value);
+---
+
+<BaseLayout
+  title={`${project.data.title} — ${siteConfig.author.name}`}
+  description={project.data.description}
+  image={project.data.image || undefined}
+  headerVariant="detail"
+  backHref={localizePath('/', lang)}
+  backLabel={t('project.backProfile')}
+>
+  <div class="py-gutter-xl md:py-section flex flex-col">
+    <!-- Project Header & Key Actions -->
+    <section class="pb-gutter-xl md:pb-section flex flex-col items-start gap-gutter-md">
+      <p class="eyebrow tabular-nums">
+        {year} · {statusLabel}
+      </p>
+
+      <h1 class="font-display text-display-lg-mobile md:text-display-lg text-light-on-surface text-balance">
+        {project.data.title}
+      </h1>
+
+      {
+        project.data.description && (
+          <p class="font-body text-body-lg text-light-on-surface-variant text-pretty max-w-prose">
+            {project.data.description}
+          </p>
+        )
+      }
+
+      <div class="flex flex-wrap items-center gap-gutter-md pt-gutter-sm">
+        {
+          links.map((link) => (
+            <a
+              href={link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              class:list={[
+                'inline-flex items-center justify-center rounded-full px-gutter-lg py-gutter-sm font-label text-label-lg transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2',
+                link.primary
+                  ? 'bg-light-primary text-light-on-primary hover:bg-light-primary-container'
+                  : 'bg-light-surface-container-low text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container'
+              ]}
+            >
+              {link.label}
+            </a>
+          ))
+        }
+
+        {
+          bibtex && (
+            <button
+              id="copy-citation-btn"
+              type="button"
+              data-label-idle={t('project.copyCitation')}
+              data-label-done={t('project.copied')}
+              class="inline-flex items-center justify-center rounded-full bg-light-surface-container-low text-light-on-surface border border-light-outline-variant px-gutter-lg py-gutter-sm font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2"
+            >
+              <span data-citation-label>{t('project.copyCitation')}</span>
+            </button>
+          )
+        }
+
+        <a
+          href="#architecture"
+          class="font-body text-body-md text-light-on-surface underline underline-offset-4 decoration-light-outline-variant hover:text-light-primary hover:decoration-light-primary px-gutter-sm transition-colors duration-state-change ease-state-change"
+        >
+          {t('project.readNotes')}
+        </a>
+      </div>
+    </section>
+
+    <!-- Key Attributes Strip -->
+    {
+      attributes.length > 0 && (
+        <section class="py-gutter-lg border-t border-b border-light-outline-variant grid grid-cols-2 md:grid-cols-4 gap-gutter-lg">
+          {attributes.map((attr) => (
+            <div class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-light-on-surface-variant uppercase">
+                {attr.label}
+              </span>
+              <span class="font-body text-body-md text-light-on-surface tabular-nums">
+                {attr.value}
+              </span>
+            </div>
+          ))}
+        </section>
+      )
+    }
+
+    <!-- Architecture Notes -->
+    <section
+      id="architecture"
+      class="py-gutter-xl md:py-section flex flex-col gap-gutter-xl"
+    >
+      {
+        project.data.image && (
+          <figure class="border border-light-outline-variant rounded overflow-hidden bg-light-surface-container-low">
+            <img
+              src={project.data.image}
+              alt={project.data.title}
+              class="w-full h-auto object-cover"
+            />
+          </figure>
+        )
+      }
+
+      <div class="prose-content">
+        <Content />
+      </div>
+    </section>
+  </div>
+
+  {bibtex && <pre id="citation-source" hidden>{bibtex}</pre>}
+</BaseLayout>
+
+<script>
+  (function () {
+    const btn = document.getElementById('copy-citation-btn');
+    const source = document.getElementById('citation-source');
+    if (!btn || !source) return;
+
+    const label = btn.querySelector('[data-citation-label]');
+    const idle = btn.getAttribute('data-label-idle') || '';
+    const done = btn.getAttribute('data-label-done') || '';
+
+    btn.addEventListener('click', async function () {
+      try {
+        await navigator.clipboard.writeText(source.textContent || '');
+      } catch (e) {}
+      if (label) label.textContent = done;
+      setTimeout(function () {
+        if (label) label.textContent = idle;
+      }, 2200);
+    });
+  })();
+</script>

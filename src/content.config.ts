@@ -71,6 +71,31 @@ const projects = defineCollection({
 });
 
 /**
+ * Talks Collection Schema
+ * Represents conference talks, workshops, guest lectures, and tech talks
+ */
+const talks = defineCollection({
+  loader: glob({ pattern: '**/*.{md,mdx}', base: './src/content/talks' }),
+  schema: z.object({
+    title: z.string().default(''),
+    summary: z.string().default(''),
+    date: z.coerce.date().default(() => new Date()),
+    /** Display override for year-only records (e.g. "2025"); `date` still drives sorting. */
+    dateLabel: z.string().optional().default(''),
+    event: z.string().optional().default(''),
+    host: z.string().optional().default(''),
+    location: z.string().optional().default(''),
+    format: z.string().optional().default(''),
+    type: z.string().optional().default(''),
+    slidesUrl: z.string().optional().default(''),
+    videoUrl: z.string().optional().default(''),
+    tags: z.array(z.string()).default([]),
+    featured: z.boolean().default(false),
+    draft: z.boolean().default(false)
+  })
+});
+
+/**
  * About Collection Schema
  * Represents single author bio profile page
  */
@@ -139,5 +164,6 @@ export const collections = {
   articles,
   research,
   projects,
+  talks,
   about
 };

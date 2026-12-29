@@ -1,33 +1,41 @@
+import type { Locale } from '@/i18n/config';
+
 /**
  * Utility functions for date manipulation and formatting
  */
 
+const SHORT_MONTHS: Record<Locale, readonly string[]> = {
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+  id: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+};
+
 /**
- * Format a Date object or ISO string into a human-readable string (e.g., "Oct 11, 2026")
- * @param date - Date instance, string, or number
- * @returns Formatted date string
+ * Locale-aware short date used by editorial meta labels (e.g., "Dec 14, 2026" / "Des 14, 2026").
  */
-export function formatDate(date: Date | string | number): string {
+export function formatShortDate(date: Date | string | number, lang: Locale = 'en'): string {
   const d = new Date(date);
-  return d.toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric'
-  });
+  return `${SHORT_MONTHS[lang][d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
 }
 
 /**
- * Extract 4-digit year from date
+ * Locale-aware month + year used by archive meta labels (e.g., "Dec 2026" / "Des 2026").
  */
-export function getYear(date: Date | string | number): number {
-  return new Date(date).getFullYear();
+export function formatShortMonthYear(date: Date | string | number, lang: Locale = 'en'): string {
+  const d = new Date(date);
+  return `${SHORT_MONTHS[lang][d.getMonth()]} ${d.getFullYear()}`;
 }
 
 /**
- * Extract full month name (e.g., "October")
+ * Display label for a talk: an explicit label (e.g. year-only "2025") takes
+ * precedence over the localized month + year derived from the date value.
  */
-export function getMonthName(date: Date | string | number): string {
-  return new Date(date).toLocaleDateString('en-US', { month: 'long' });
+export function formatTalkDate(
+  date: Date | string | number,
+  lang: Locale = 'en',
+  label: string = ''
+): string {
+  const explicit = label.trim();
+  return explicit || formatShortMonthYear(date, lang);
 }
 
 /**

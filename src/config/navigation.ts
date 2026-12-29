@@ -1,52 +1,65 @@
-import type { NavItem } from '@/types/navigation';
+import { localizePath, useTranslations } from '@/i18n/utils';
+import type { Locale } from '@/i18n/config';
 import { siteConfig } from '@/config/site';
 
 /**
- * Navigation item definition with corresponding site.config.yaml menu key.
- * Completely dynamic and driven by site.config.yaml.
+ * Locale-aware navigation model for the "Quiet Editorial" shell.
+ *
+ * Section links point at anchors on the profile page (About / Writing /
+ * Projects / Talks); the Archive is a dedicated route. Research is folded into
+ * "Projects" and CV / Contact are intentionally dropped.
  */
-interface ConfigurableNavItem extends NavItem {
-  key: keyof typeof siteConfig.menu;
+export type SectionKey = 'about' | 'writing' | 'projects' | 'talks';
+
+export interface LocalizedNavItem {
+  key: SectionKey;
+  label: string;
+  href: string;
 }
 
-export const allNavItems: ConfigurableNavItem[] = [
-  { name: siteConfig.pages.home.menu_label || siteConfig.pages.home.articles_title || 'Home', href: '/', key: 'home' },
-  { name: siteConfig.pages.archives.menu_label || siteConfig.pages.archives.title || 'Archives', href: '/archives', key: 'archives' },
-  { name: siteConfig.pages.research.menu_label || siteConfig.pages.research.title || 'Research', href: '/research', key: 'research' },
-  { name: siteConfig.pages.projects.menu_label || siteConfig.pages.projects.title || 'Projects', href: '/projects', key: 'projects' },
-  { name: siteConfig.pages.about.menu_label || siteConfig.pages.about.title || 'About', href: '/about', key: 'about' },
-  { name: siteConfig.pages.contact.menu_label || siteConfig.pages.contact.title || 'Contact', href: '/contact', key: 'contact' },
-  { name: siteConfig.pages.cv.menu_label || siteConfig.pages.cv.title || 'CV', href: '/cv', key: 'cv' }
-];
+/** Anchor ids used on the profile page. */
+export const SECTION_ANCHORS: Record<SectionKey, string> = {
+  about: 'tentang',
+  writing: 'tulisan',
+  projects: 'proyek',
+  talks: 'talks'
+};
 
-/**
- * Main navigation links for Header and Footer menus.
- * Automatically filtered based on `menu` toggles in `site.config.yaml`.
- */
-export const mainNavItems: NavItem[] = allNavItems
-  .filter((item) => siteConfig.menu[item.key] !== false)
-  .map(({ key, ...item }) => item);
+export function getMainNav(lang: Locale): LocalizedNavItem[] {
+  const t = useTranslations(lang);
+  const home = localizePath('/', lang);
 
-/**
- * Academic & External profile links derived dynamically from siteConfig.author.socials
- */
-export const externalProfiles: NavItem[] = [
-  ...(siteConfig.author.socials.googleScholar
-    ? [
-        {
-          name: 'Google Scholar',
-          href: siteConfig.author.socials.googleScholar,
-          isExternal: true
-        }
-      ]
-    : []),
-  ...(siteConfig.author.socials.github
-    ? [
-        {
-          name: 'GitHub',
-          href: siteConfig.author.socials.github,
-          isExternal: true
-        }
-      ]
-    : [])
-];
+  return (['about', 'writing', 'projects', 'talks'] as SectionKey[]).map((key) => ({
+    key,
+    label: t(`nav.${key}`),
+    href: `${home}#${SECTION_ANCHORS[key]}`
+  }));
+}
+
+/** External profile links surfaced in the hero and the footer. */
+export interface ExternalProfileLink {
+  name: string;
+  href: string;
+}
+
+export function getExternalProfiles(): ExternalProfileLink[] {
+  const { socials } = siteConfig.author;
+  const links: ExternalProfileLink[] = [];
+
+  if (socials.github) links.push({ name: 'GitHub', href: socials.github });
+  if (socials.googleScholar) links.push({ name: 'Google Scholar', href: socials.googleScholar });
+  if (socials.linkedin) links.push({ name: 'LinkedIn', href: socials.linkedin });
+  if (socials.medium) links.push({ name: 'Medium', href: socials.medium });
+  if (socials.x) links.push({ name: 'X', href: socials.x });
+
+  return links;
+}
+
+/** `mailto:` href and display label derived from author config. */
+export function getContactEmail(): { href: string; label: string } | undefined {
+  const raw = siteConfig.author.socials.email || siteConfig.author.email || '';
+  if (!raw) return undefined;
+
+  const address = raw.replace(/^mailto:/i, '');
+  return { href: `mailto:${address}`, label: address };
+}

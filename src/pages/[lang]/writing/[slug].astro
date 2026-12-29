@@ -1,0 +1,246 @@
+---
+import { render } from 'astro:content';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { siteConfig } from '@/config/site';
+import { writingDetailPath } from '@/config/routes';
+import { LOCALES, type Locale } from '@/i18n/config';
+import { localizePath, useTranslations } from '@/i18n/utils';
+import {
+  entrySlug,
+  getAllArticles,
+  getSeriesNavigation,
+  type ArticleEntry
+} from '@/utils/content';
+import { formatIsoDate, formatShortDate } from '@/utils/date';
+import { readingMinutes } from '@/utils/readingTime';
+
+export async function getStaticPaths() {
+  const articles = await getAllArticles();
+  return articles.flatMap((article) =>
+    LOCALES.map((lang) => ({
+      params: { lang, slug: entrySlug(article.id) },
+      props: { article }
+    }))
+  );
+}
+
+interface Props {
+  article: ArticleEntry;
+}
+
+const { article } = Astro.props;
+const lang = Astro.params.lang as Locale;
+const t = useTranslations(lang);
+
+const { Content } = await render(article);
+const allArticles = await getAllArticles();
+const seriesNav = await getSeriesNavigation(article);
+
+const minutes = readingMinutes(article.body ?? '');
+const currentIndex = allArticles.findIndex((item) => item.id === article.id);
+const olderArticle =
+  currentIndex >= 0 && currentIndex < allArticles.length - 1
+    ? allArticles[currentIndex + 1]
+    : undefined;
+const newerArticle = currentIndex > 0 ? allArticles[currentIndex - 1] : undefined;
+
+const related = allArticles
+  .filter((item) => item.id !== article.id)
+  .map((item) => {
+    const sharedTags = item.data.tags.filter((tag) =>
+      article.data.tags.includes(tag)
+    ).length;
+    const sameCategory = item.data.category === article.data.category ? 1 : 0;
+    return { item, score: sharedTags * 2 + sameCategory };
+  })
+  .filter((entry) => entry.score > 0)
+  .sort(
+    (a, b) =>
+      b.score - a.score ||
+      b.item.data.date.getTime() - a.item.data.date.getTime()
+  )
+  .slice(0, 3)
+  .map((entry) => entry.item);
+---
+
+<BaseLayout
+  title={`${article.data.title} — ${siteConfig.author.name}`}
+  description={article.data.summary}
+  image={article.data.image || undefined}
+  headerVariant="detail"
+  backHref={localizePath('/', lang)}
+  backLabel={t('writing.backProfile')}
+>
+  <article class="py-gutter-xl md:py-section flex flex-col gap-gutter-xl">
+    <!-- Article Header -->
+    <header class="flex flex-col items-start gap-gutter-md">
+      {
+        article.data.category && (
+          <p class="eyebrow">{article.data.category}</p>
+        )
+      }
+
+      <h1 class="font-display text-display-lg-mobile md:text-display-lg text-light-on-surface text-balance">
+        {article.data.title}
+      </h1>
+
+      {
+        article.data.summary && (
+          <p class="font-body text-body-lg text-light-on-surface-variant text-pretty max-w-prose">
+            {article.data.summary}
+          </p>
+        )
+      }
+
+      <div class="flex flex-wrap items-center gap-gutter-sm font-label text-label-sm text-light-on-surface-variant tabular-nums">
+        <time datetime={formatIsoDate(article.data.date)}>
+          {formatShortDate(article.data.date, lang)}
+        </time>
+        <span aria-hidden="true">·</span>
+        <span>{minutes} {t('writing.minutes')}</span>
+      </div>
+    </header>
+
+    {
+      article.data.image && (
+        <figure class="border border-light-outline-variant rounded overflow-hidden bg-light-surface-container-low">
+          <img
+            src={article.data.image}
+            alt={article.data.title}
+            class="w-full h-auto object-cover"
+          />
+        </figure>
+      )
+    }
+
+    <!-- Article Body -->
+    <div class="prose-content">
+      <Content />
+    </div>
+
+    <!-- Topics -->
+    {
+      article.data.tags.length > 0 && (
+        <section class="border-t border-light-outline-variant pt-gutter-xl flex flex-col gap-gutter-md">
+          <p class="eyebrow">{t('writing.tagsHeading')}</p>
+          <div class="flex flex-wrap gap-gutter-sm">
+            {article.data.tags.map((tag) => (
+              <span class="rounded-full border border-light-outline-variant bg-light-surface-container-low px-gutter-md py-gutter-xs font-label text-label-sm text-light-on-surface-variant">
+                {tag}
+              </span>
+            ))}
+          </div>
+        </section>
+      )
+    }
+
+    <!-- Series -->
+    {
+      seriesNav && (
+        <section class="border-t border-light-outline-variant pt-gutter-xl flex flex-col gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <p class="eyebrow">{t('writing.seriesHeading')}</p>
+            <h2 class="font-headline text-headline-md text-light-on-surface">
+              {seriesNav.seriesName}
+            </h2>
+          </div>
+          <ol class="divide-y divide-light-outline-variant border-t border-b border-light-outline-variant">
+            {seriesNav.allParts.map((part) => {
+              const isCurrent = part.id === article.id;
+              const partNumber = part.data.series?.part;
+              return (
+                <li class="py-gutter-md grid grid-cols-1 md:grid-cols-12 gap-gutter-sm md:gap-gutter-lg items-center">
+                  <span class="md:col-span-3 font-label text-label-sm text-light-on-surface-variant tabular-nums">
+                    {t('writing.seriesHeading')}
+                    {partNumber ? ` ${partNumber}` : ''}
+                  </span>
+                  <div class="md:col-span-9">
+                    {isCurrent ? (
+                      <span class="font-title text-title-md text-light-on-surface">
+                        {part.data.title}
+                      </span>
+                    ) : (
+                      <a
+                        href={writingDetailPath(entrySlug(part.id), lang)}
+                        class="font-title text-title-md text-light-on-surface hover:text-light-primary transition-colors duration-state-change ease-state-change"
+                      >
+                        {part.data.title}
+                      </a>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      )
+    }
+
+    <!-- Chronological Navigation -->
+    {
+      (olderArticle || newerArticle) && (
+        <nav class="border-t border-light-outline-variant pt-gutter-xl grid grid-cols-1 md:grid-cols-2 gap-gutter-lg">
+          {olderArticle ? (
+            <a
+              href={writingDetailPath(entrySlug(olderArticle.id), lang)}
+              class="group flex flex-col gap-gutter-xs"
+            >
+              <span class="font-label text-label-sm text-light-on-surface-variant uppercase">
+                {t('writing.prev')}
+              </span>
+              <span class="font-title text-title-lg text-light-on-surface group-hover:text-light-primary transition-colors duration-state-change ease-state-change">
+                {olderArticle.data.title}
+              </span>
+            </a>
+          ) : (
+            <span />
+          )}
+          {newerArticle && (
+            <a
+              href={writingDetailPath(entrySlug(newerArticle.id), lang)}
+              class="group flex flex-col gap-gutter-xs md:text-right"
+            >
+              <span class="font-label text-label-sm text-light-on-surface-variant uppercase">
+                {t('writing.next')}
+              </span>
+              <span class="font-title text-title-lg text-light-on-surface group-hover:text-light-primary transition-colors duration-state-change ease-state-change">
+                {newerArticle.data.title}
+              </span>
+            </a>
+          )}
+        </nav>
+      )
+    }
+
+    <!-- Related Writing -->
+    {
+      related.length > 0 && (
+        <section class="border-t border-light-outline-variant pt-gutter-xl flex flex-col gap-gutter-md">
+          <h2 class="font-headline text-headline-md text-light-on-surface">
+            {t('writing.relatedHeading')}
+          </h2>
+          <div class="divide-y divide-light-outline-variant border-t border-b border-light-outline-variant">
+            {related.map((item) => (
+              <a
+                href={writingDetailPath(entrySlug(item.id), lang)}
+                class="group py-gutter-lg grid grid-cols-1 md:grid-cols-12 gap-gutter-sm md:gap-gutter-lg items-center"
+              >
+                <span class="md:col-span-3 font-label text-label-sm text-light-on-surface-variant tabular-nums">
+                  {formatShortDate(item.data.date, lang)} · {item.data.category}
+                </span>
+                <div class="md:col-span-9 flex flex-col gap-gutter-xs">
+                  <h3 class="font-title text-title-lg text-light-on-surface group-hover:text-light-primary transition-colors duration-state-change ease-state-change">
+                    {item.data.title}
+                  </h3>
+                  <p class="font-body text-body-md text-light-on-surface-variant text-pretty">
+                    {item.data.summary}
+                  </p>
+                </div>
+              </a>
+            ))}
+          </div>
+        </section>
+      )
+    }
+  </article>
+</BaseLayout>

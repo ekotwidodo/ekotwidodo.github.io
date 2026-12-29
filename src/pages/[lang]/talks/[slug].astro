@@ -1,0 +1,239 @@
+---
+import { render } from 'astro:content';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { siteConfig } from '@/config/site';
+import { getExternalProfiles } from '@/config/navigation';
+import { LOCALES, type Locale } from '@/i18n/config';
+import { localizePath, useTranslations } from '@/i18n/utils';
+import { entrySlug, getAllTalks, type TalkEntry } from '@/utils/content';
+import { formatTalkDate } from '@/utils/date';
+
+export async function getStaticPaths() {
+  const talks = await getAllTalks();
+  return talks.flatMap((talk) =>
+    LOCALES.map((lang) => ({
+      params: { lang, slug: entrySlug(talk.id) },
+      props: { talk }
+    }))
+  );
+}
+
+interface Props {
+  talk: TalkEntry;
+}
+
+const { talk } = Astro.props;
+const lang = Astro.params.lang as Locale;
+const t = useTranslations(lang);
+
+const { Content } = await render(talk);
+
+const talkDate = formatTalkDate(talk.data.date, lang, talk.data.dateLabel);
+
+const eyebrow = [
+  talkDate.toUpperCase(),
+  talk.data.type.toUpperCase(),
+  talk.data.host.toUpperCase()
+]
+  .filter(Boolean)
+  .join(' · ');
+
+let primaryHref = '#materials';
+let primaryLabel = t('talk.materials');
+let primaryExternal = false;
+if (talk.data.slidesUrl) {
+  primaryHref = talk.data.slidesUrl;
+  primaryLabel = t('action.slides');
+  primaryExternal = true;
+} else if (talk.data.videoUrl) {
+  primaryHref = talk.data.videoUrl;
+  primaryLabel = t('talk.watch');
+  primaryExternal = true;
+}
+
+const attributes = [
+  ...(talk.data.event && talk.data.event !== talk.data.host
+    ? [{ label: t('talk.event'), value: talk.data.event }]
+    : []),
+  { label: t('talk.host'), value: talk.data.host },
+  { label: t('talk.location'), value: talk.data.location },
+  { label: t('talk.date'), value: talkDate },
+  { label: t('talk.format'), value: talk.data.format }
+].filter((attr) => attr.value);
+
+const materials: { title: string; href: string }[] = [];
+if (talk.data.slidesUrl) {
+  materials.push({ title: t('talk.presentationDeck'), href: talk.data.slidesUrl });
+}
+if (talk.data.videoUrl) {
+  materials.push({ title: t('talk.recording'), href: talk.data.videoUrl });
+}
+
+const shareTargets = getExternalProfiles().filter(
+  (profile) => profile.name === 'LinkedIn' || profile.name === 'X'
+);
+---
+
+<BaseLayout
+  title={`${talk.data.title} — ${siteConfig.author.name}`}
+  description={talk.data.summary}
+  headerVariant="detail"
+  backHref={localizePath('/', lang)}
+  backLabel={t('talk.backProfile')}
+>
+  <div class="py-gutter-xl md:py-section flex flex-col">
+    <!-- Talk Header & Key Actions -->
+    <section class="pb-gutter-xl md:pb-section flex flex-col items-start gap-gutter-md">
+      <p class="eyebrow tabular-nums">{eyebrow}</p>
+
+      <h1 class="font-display text-display-lg-mobile md:text-display-lg text-light-on-surface text-balance">
+        {talk.data.title}
+      </h1>
+
+      {
+        talk.data.summary && (
+          <p class="font-body text-body-lg text-light-on-surface-variant text-pretty max-w-prose">
+            {talk.data.summary}
+          </p>
+        )
+      }
+
+      <div class="flex flex-wrap items-center gap-gutter-md pt-gutter-sm">
+        <a
+          href={primaryHref}
+          target={primaryExternal ? '_blank' : undefined}
+          rel={primaryExternal ? 'noopener noreferrer' : undefined}
+          class="inline-flex items-center justify-center rounded-full bg-light-primary text-light-on-primary px-gutter-lg py-gutter-sm font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2"
+        >
+          {primaryLabel}
+        </a>
+
+        <button
+          id="copy-link-btn"
+          type="button"
+          data-label-idle={t('talk.copyLink')}
+          data-label-done={t('talk.copied')}
+          class="inline-flex items-center justify-center rounded-full bg-light-surface-container-low text-light-on-surface border border-light-outline-variant px-gutter-lg py-gutter-sm font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2"
+        >
+          <span data-copy-label>{t('talk.copyLink')}</span>
+        </button>
+
+        <a
+          href="#outline"
+          class="font-body text-body-md text-light-on-surface underline underline-offset-4 decoration-light-outline-variant hover:text-light-primary hover:decoration-light-primary px-gutter-sm transition-colors duration-state-change ease-state-change"
+        >
+          {t('talk.readOutline')}
+        </a>
+      </div>
+    </section>
+
+    <!-- Key Attributes Strip -->
+    {
+      attributes.length > 0 && (
+        <section class="py-gutter-lg border-t border-b border-light-outline-variant grid grid-cols-2 md:grid-cols-4 gap-gutter-lg">
+          {attributes.map((attr) => (
+            <div class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-light-on-surface-variant uppercase">
+                {attr.label}
+              </span>
+              <span class="font-body text-body-md text-light-on-surface tabular-nums">
+                {attr.value}
+              </span>
+            </div>
+          ))}
+        </section>
+      )
+    }
+
+    <!-- Session Context & Outline -->
+    <section
+      id="outline"
+      class="py-gutter-xl md:py-section border-b border-light-outline-variant"
+    >
+      <div class="prose-content">
+        <Content />
+      </div>
+    </section>
+
+    <!-- Materials & Slides -->
+    <section
+      id="materials"
+      class="py-gutter-xl md:py-section grid grid-cols-1 md:grid-cols-12 gap-gutter-md md:gap-gutter-xl items-start"
+    >
+      <h2 class="md:col-span-4 font-headline text-headline-lg text-light-on-surface text-balance">
+        {t('talk.materials')}
+      </h2>
+
+      <div class="md:col-span-8 flex flex-col gap-gutter-md">
+        {
+          materials.length > 0 ? (
+            <div class="divide-y divide-light-outline-variant border-t border-b border-light-outline-variant">
+              {materials.map((material) => (
+                <div class="py-gutter-md flex items-center justify-between gap-gutter-md">
+                  <span class="font-title text-title-md text-light-on-surface">
+                    {material.title}
+                  </span>
+                  <a
+                    href={material.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="font-body text-body-md text-light-primary underline underline-offset-4 hover:text-light-primary-container shrink-0"
+                  >
+                    {t('action.open')}
+                  </a>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p class="py-gutter-md border-t border-b border-light-outline-variant font-body text-body-md text-light-on-surface-variant">
+              {t('talk.materialsEmpty')}
+            </p>
+          )
+        }
+
+        {
+          shareTargets.length > 0 && (
+            <div class="flex flex-wrap items-center justify-between gap-gutter-md pt-gutter-sm">
+              <span class="font-label text-label-sm text-light-on-surface-variant uppercase">
+                {t('talk.share')}
+              </span>
+              <div class="flex items-center gap-gutter-lg">
+                {shareTargets.map((profile) => (
+                  <a
+                    href={profile.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="font-body text-body-md text-light-on-surface underline underline-offset-4 decoration-light-outline-variant hover:text-light-primary hover:decoration-light-primary transition-colors duration-state-change ease-state-change"
+                  >
+                    {profile.name} ↗
+                  </a>
+                ))}
+              </div>
+            </div>
+          )
+        }
+      </div>
+    </section>
+  </div>
+</BaseLayout>
+
+<script>
+  (function () {
+    const btn = document.getElementById('copy-link-btn');
+    if (!btn) return;
+
+    const label = btn.querySelector('[data-copy-label]');
+    const idle = btn.getAttribute('data-label-idle') || '';
+    const done = btn.getAttribute('data-label-done') || '';
+
+    btn.addEventListener('click', async function () {
+      try {
+        await navigator.clipboard.writeText(window.location.href);
+      } catch (e) {}
+      if (label) label.textContent = done;
+      setTimeout(function () {
+        if (label) label.textContent = idle;
+      }, 2200);
+    });
+  })();
+</script>

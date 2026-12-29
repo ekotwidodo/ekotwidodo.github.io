@@ -1,0 +1,478 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { siteConfig } from '@/config/site';
+import { archivePath, projectDetailPath, talkDetailPath, writingDetailPath } from '@/config/routes';
+import { localeStaticPaths, localizePath, useTranslations } from '@/i18n/utils';
+import type { Locale } from '@/i18n/config';
+import {
+  entrySlug,
+  getAllArchiveYears,
+  getAllArticles,
+  getAllTalks,
+  getWorkIndex
+} from '@/utils/content';
+import { formatShortMonthYear, formatTalkDate } from '@/utils/date';
+
+export function getStaticPaths() {
+  return localeStaticPaths();
+}
+
+type ArchiveKind = 'writing' | 'projects' | 'talks';
+
+interface ArchiveEntry {
+  kind: ArchiveKind;
+  date: Date;
+  year: number;
+  meta: string;
+  title: string;
+  description: string;
+  href: string;
+  actionLabel: string;
+  titleIsLink: boolean;
+  external: boolean;
+}
+
+const lang = Astro.params.lang as Locale;
+const t = useTranslations(lang);
+
+const [articles, work, talks, years] = await Promise.all([
+  getAllArticles(),
+  getWorkIndex(),
+  getAllTalks(),
+  getAllArchiveYears()
+]);
+
+const writingItems: ArchiveEntry[] = articles.map((article) => {
+  const href = writingDetailPath(entrySlug(article.id), lang);
+  return {
+    kind: 'writing',
+    date: new Date(article.data.date),
+    year: new Date(article.data.date).getFullYear(),
+    meta: `${formatShortMonthYear(article.data.date, lang)} · ${t('kind.writing')}`,
+    title: article.data.title,
+    description: article.data.summary,
+    href,
+    actionLabel: t('action.read'),
+    titleIsLink: true,
+    external: false
+  };
+});
+
+const isGitRepositoryUrl = (url: string | undefined): boolean =>
+  Boolean(url && /^https?:\/\/(www\.)?(github\.com|gitlab\.com|bitbucket\.org)\//i.test(url));
+
+const workItems: ArchiveEntry[] = work.map((item) => {
+  const isProject = item.kind === 'project';
+  const href = isProject
+    ? projectDetailPath(entrySlug(item.id), lang)
+    : item.url ?? archivePath(lang, 'projects');
+  const externalUrl = isProject ? item.url : href;
+  const actionLabel = isGitRepositoryUrl(externalUrl)
+    ? t('action.repo')
+    : isProject && !item.url && item.repoUrl
+      ? t('action.repo')
+      : t('action.open');
+
+  return {
+    kind: 'projects',
+    date: item.date,
+    year: item.year,
+    meta: `${item.year} · ${isProject ? t('kind.project') : t('kind.research')}`,
+    title: item.title,
+    description: item.summary,
+    href,
+    actionLabel,
+    titleIsLink: true,
+    external: !isProject && Boolean(item.url) && href === item.url
+  };
+});
+
+const talkItems: ArchiveEntry[] = talks.map((talk) => {
+  const href = talkDetailPath(entrySlug(talk.id), lang);
+  const venue = [talk.data.host, talk.data.event].filter(Boolean).join(' · ');
+
+  return {
+    kind: 'talks',
+    date: new Date(talk.data.date),
+    year: new Date(talk.data.date).getFullYear(),
+    meta: `${formatTalkDate(talk.data.date, lang, talk.data.dateLabel)} · ${t('kind.talk')}`,
+    title: talk.data.title,
+    description: venue || talk.data.summary,
+    href,
+    actionLabel: t('action.slides'),
+    titleIsLink: false,
+    external: false
+  };
+});
+
+const allEntries = [...writingItems, ...talkItems, ...workItems].sort(
+  (a, b) => b.date.getTime() - a.date.getTime()
+);
+
+const totalCount = allEntries.length;
+const pageSize = siteConfig.pagination.archivePageSize;
+
+const tabs: { key: 'all' | ArchiveKind; label: string }[] = [
+  { key: 'all', label: `${t('archive.tabAll')} (${totalCount})` },
+  { key: 'writing', label: `${t('archive.tabWriting')} (${writingItems.length})` },
+  { key: 'projects', label: `${t('archive.tabProjects')} (${workItems.length})` },
+  { key: 'talks', label: `${t('archive.tabTalks')} (${talkItems.length})` }
+];
+
+const eyebrow =
+  years.length > 0
+    ? `${t('archive.eyebrow')} · ${Math.min(...years)} – ${Math.max(...years)}`
+    : t('archive.eyebrow');
+
+const TAB_ACTIVE =
+  'archive-tab font-body text-body-md text-light-on-surface border-b-2 border-light-primary pb-gutter-sm -mb-px transition-colors duration-state-change ease-state-change';
+const TAB_INACTIVE =
+  'archive-tab font-body text-body-md text-light-on-surface-variant border-b-2 border-transparent pb-gutter-sm -mb-px hover:text-light-on-surface transition-colors duration-state-change ease-state-change';
+
+const initialSummary = t('pagination.showing', {
+  from: 1,
+  to: Math.min(pageSize, totalCount),
+  total: totalCount
+});
+---
+
+<BaseLayout
+  title={`${t('archive.title')} — ${siteConfig.author.name}`}
+  description={t('archive.subtitle')}
+>
+  <div class="py-gutter-xl md:py-section flex flex-col gap-gutter-xl">
+    <!-- Page Header -->
+    <section class="flex flex-col gap-gutter-md">
+      <div>
+        <a
+          href={localizePath('/', lang)}
+          class="font-body text-body-md text-light-on-surface-variant hover:text-light-primary transition-colors duration-state-change ease-state-change"
+        >
+          {t('archive.backProfile')}
+        </a>
+      </div>
+
+      <div class="flex flex-col gap-gutter-sm">
+        <p class="font-label text-label-sm text-light-secondary uppercase tabular-nums">
+          {eyebrow}
+        </p>
+        <h1 class="font-display text-display-lg-mobile md:text-display-lg text-light-on-surface text-balance">
+          {t('archive.title')}
+        </h1>
+        <p class="font-body text-body-lg text-light-on-surface-variant text-pretty max-w-prose">
+          {t('archive.subtitle')}
+        </p>
+      </div>
+
+      <!-- Filter Tabs -->
+      <div
+        class="flex flex-wrap items-center gap-gutter-lg pt-gutter-sm border-b border-light-outline-variant"
+        role="group"
+        aria-label={t('archive.filterLabel')}
+      >
+        {
+          tabs.map((tab, index) => (
+            <button
+              type="button"
+              data-tab={tab.key}
+              aria-pressed={index === 0 ? 'true' : 'false'}
+              class={index === 0 ? TAB_ACTIVE : TAB_INACTIVE}
+            >
+              {tab.label}
+            </button>
+          ))
+        }
+      </div>
+
+      <!-- Search & Year Filter Row -->
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-gutter-md items-center pt-gutter-xs">
+        <div class="md:col-span-9 relative">
+          <label for="archive-search" class="sr-only">{t('archive.searchLabel')}</label>
+          <input
+            id="archive-search"
+            type="search"
+            placeholder={t('archive.searchPlaceholder')}
+            class="w-full bg-light-surface border-0 border-b border-light-outline-variant focus:border-light-primary focus:ring-0 px-0 py-gutter-sm font-body text-body-md text-light-on-surface placeholder:text-light-outline transition-colors duration-state-change ease-state-change"
+          />
+        </div>
+        <div class="md:col-span-3">
+          <label for="archive-year" class="sr-only">{t('archive.yearLabel')}</label>
+          <select
+            id="archive-year"
+            class="w-full bg-light-surface border-0 border-b border-light-outline-variant focus:border-light-primary focus:ring-0 px-0 py-gutter-sm font-label text-label-sm text-light-on-surface-variant transition-colors duration-state-change ease-state-change"
+          >
+            <option value="all">{t('archive.yearAll')}</option>
+            {years.map((year) => <option value={String(year)}>{year}</option>)}
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- Archive Index List -->
+    <section class="flex flex-col">
+      <div
+        id="archive-list"
+        class="divide-y divide-light-outline-variant border-b border-light-outline-variant"
+      >
+        {
+          allEntries.map((entry) => (
+            <div
+              data-kind={entry.kind}
+              data-year={String(entry.year)}
+              class="archive-item py-gutter-lg grid grid-cols-1 md:grid-cols-12 gap-gutter-sm md:gap-gutter-lg items-center"
+            >
+              <span class="md:col-span-3 font-label text-label-sm text-light-on-surface-variant tabular-nums">
+                {entry.meta}
+              </span>
+              <div class="md:col-span-7 flex flex-col gap-gutter-xs">
+                {entry.titleIsLink ? (
+                  <a
+                    href={entry.href}
+                    target={entry.external ? '_blank' : undefined}
+                    rel={entry.external ? 'noopener noreferrer' : undefined}
+                    class="font-title text-title-lg text-light-on-surface hover:text-light-primary transition-colors duration-state-change ease-state-change"
+                  >
+                    {entry.title}
+                  </a>
+                ) : (
+                  <h2 class="font-title text-title-lg text-light-on-surface">
+                    {entry.title}
+                  </h2>
+                )}
+                <p
+                  class:list={[
+                    'font-body text-body-md text-light-on-surface-variant',
+                    entry.kind !== 'talks' && 'text-pretty'
+                  ]}
+                >
+                  {entry.description}
+                </p>
+              </div>
+              <div class="md:col-span-2 md:text-right">
+                <a
+                  href={entry.href}
+                  target={entry.external ? '_blank' : undefined}
+                  rel={entry.external ? 'noopener noreferrer' : undefined}
+                  class="font-body text-body-md text-light-primary underline underline-offset-4 hover:text-light-primary-container"
+                >
+                  {entry.actionLabel}
+                </a>
+              </div>
+            </div>
+          ))
+        }
+      </div>
+
+      <p
+        id="archive-empty"
+        hidden
+        class="py-gutter-xl font-body text-body-md text-light-on-surface-variant text-center border-b border-light-outline-variant"
+      >
+        {t('archive.noResults')}
+      </p>
+
+      <!-- Quiet Pagination Bar -->
+      <div
+        id="pagination-bar"
+        data-page-size={String(pageSize)}
+        data-summary-template={t('pagination.showing')}
+        class="pt-gutter-lg flex flex-wrap items-center justify-between gap-gutter-md"
+      >
+        <span
+          id="pagination-summary"
+          class="font-label text-label-sm text-light-on-surface-variant tabular-nums"
+        >
+          {initialSummary}
+        </span>
+        <div id="pagination-controls" class="flex items-center gap-gutter-md">
+          <button
+            type="button"
+            id="prev-page"
+            disabled
+            class="font-body text-body-md text-light-on-surface-variant hover:text-light-primary disabled:opacity-40 disabled:pointer-events-none transition-colors duration-state-change ease-state-change"
+          >
+            {t('pagination.prev')}
+          </button>
+          <div id="page-numbers" class="flex items-center gap-gutter-sm"></div>
+          <button
+            type="button"
+            id="next-page"
+            class="font-body text-body-md text-light-primary hover:text-light-primary-container disabled:opacity-40 disabled:pointer-events-none transition-colors duration-state-change ease-state-change"
+          >
+            {t('pagination.next')}
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+</BaseLayout>
+
+<script>
+  (function () {
+    const items = Array.from(document.querySelectorAll('.archive-item'));
+    const tabButtons = Array.from(document.querySelectorAll('.archive-tab'));
+    const searchInput = document.getElementById('archive-search');
+    const yearSelect = document.getElementById('archive-year');
+    const emptyEl = document.getElementById('archive-empty');
+    const paginationBar = document.getElementById('pagination-bar');
+    const summaryEl = document.getElementById('pagination-summary');
+    const controlsEl = document.getElementById('pagination-controls');
+    const prevBtn = document.getElementById('prev-page');
+    const nextBtn = document.getElementById('next-page');
+    const pageNumbersEl = document.getElementById('page-numbers');
+
+    if (
+      !searchInput ||
+      !yearSelect ||
+      !emptyEl ||
+      !paginationBar ||
+      !summaryEl ||
+      !controlsEl ||
+      !prevBtn ||
+      !nextBtn ||
+      !pageNumbersEl
+    ) {
+      return;
+    }
+
+    const PAGE_SIZE = Number(paginationBar.getAttribute('data-page-size')) || 10;
+    const summaryTemplate =
+      paginationBar.getAttribute('data-summary-template') ||
+      '{from}–{to} of {total}';
+
+    const TAB_ACTIVE =
+      'archive-tab font-body text-body-md text-light-on-surface border-b-2 border-light-primary pb-gutter-sm -mb-px transition-colors duration-state-change ease-state-change';
+    const TAB_INACTIVE =
+      'archive-tab font-body text-body-md text-light-on-surface-variant border-b-2 border-transparent pb-gutter-sm -mb-px hover:text-light-on-surface transition-colors duration-state-change ease-state-change';
+    const PAGE_ACTIVE =
+      'page-num font-label text-label-sm tabular-nums text-light-primary font-bold underline underline-offset-4';
+    const PAGE_INACTIVE =
+      'page-num font-label text-label-sm tabular-nums text-light-on-surface-variant hover:text-light-on-surface';
+
+    let currentTab = 'all';
+    let currentYear = 'all';
+    let searchQuery = '';
+    let currentPage = 1;
+
+    function renderPageNumbers(totalPages) {
+      pageNumbersEl.innerHTML = '';
+      for (let page = 1; page <= totalPages; page++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.setAttribute('data-page', String(page));
+        btn.className = page === currentPage ? PAGE_ACTIVE : PAGE_INACTIVE;
+        btn.textContent = String(page);
+        btn.addEventListener('click', function () {
+          currentPage = page;
+          renderArchive();
+        });
+        pageNumbersEl.appendChild(btn);
+      }
+    }
+
+    function renderArchive() {
+      const query = searchQuery.trim().toLowerCase();
+      const filtered = items.filter(function (item) {
+        const matchesTab =
+          currentTab === 'all' || item.getAttribute('data-kind') === currentTab;
+        const matchesYear =
+          currentYear === 'all' || item.getAttribute('data-year') === currentYear;
+        const matchesSearch =
+          !query || (item.textContent || '').toLowerCase().indexOf(query) !== -1;
+        return matchesTab && matchesYear && matchesSearch;
+      });
+
+      const total = filtered.length;
+      const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+      if (currentPage > totalPages) currentPage = totalPages;
+
+      const start = (currentPage - 1) * PAGE_SIZE;
+      const end = Math.min(start + PAGE_SIZE, total);
+
+      items.forEach(function (item) {
+        item.setAttribute('hidden', '');
+      });
+
+      if (total === 0) {
+        emptyEl.removeAttribute('hidden');
+        paginationBar.setAttribute('hidden', '');
+        return;
+      }
+
+      emptyEl.setAttribute('hidden', '');
+      paginationBar.removeAttribute('hidden');
+
+      filtered.slice(start, end).forEach(function (item) {
+        item.removeAttribute('hidden');
+      });
+
+      summaryEl.textContent = summaryTemplate
+        .replace('{from}', String(start + 1))
+        .replace('{to}', String(end))
+        .replace('{total}', String(total));
+
+      if (totalPages <= 1) {
+        controlsEl.setAttribute('hidden', '');
+      } else {
+        controlsEl.removeAttribute('hidden');
+        prevBtn.disabled = currentPage === 1;
+        nextBtn.disabled = currentPage === totalPages;
+        renderPageNumbers(totalPages);
+      }
+    }
+
+    function setTab(tab) {
+      currentTab = tab;
+      currentPage = 1;
+      tabButtons.forEach(function (btn) {
+        const isActive = btn.getAttribute('data-tab') === tab;
+        btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+        btn.className = isActive ? TAB_ACTIVE : TAB_INACTIVE;
+      });
+      renderArchive();
+    }
+
+    tabButtons.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        setTab(btn.getAttribute('data-tab') || 'all');
+      });
+    });
+
+    searchInput.addEventListener('input', function () {
+      searchQuery = searchInput.value;
+      currentPage = 1;
+      renderArchive();
+    });
+
+    yearSelect.addEventListener('change', function () {
+      currentYear = yearSelect.value;
+      currentPage = 1;
+      renderArchive();
+    });
+
+    prevBtn.addEventListener('click', function () {
+      if (currentPage > 1) {
+        currentPage--;
+        renderArchive();
+      }
+    });
+
+    nextBtn.addEventListener('click', function () {
+      currentPage++;
+      renderArchive();
+    });
+
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const initialTab = params.get('tab');
+      if (
+        initialTab &&
+        ['all', 'writing', 'projects', 'talks'].indexOf(initialTab) !== -1
+      ) {
+        currentTab = initialTab;
+      }
+    } catch (e) {}
+
+    setTab(currentTab);
+  })();
+</script>

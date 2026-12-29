@@ -1,11 +1,11 @@
 /**
- * Calculates estimated reading time for article body
+ * Estimates reading time in whole minutes for article body content.
  * @param content - Plain text or markdown content
  * @param wordsPerMinute - Average reading speed (default 200 wpm)
- * @returns Human-friendly reading time string (e.g., "5 min read")
+ * @returns Reading time in minutes (minimum 1)
  */
-export function calculateReadingTime(content: string, wordsPerMinute = 200): string {
-  if (!content) return '1 min read';
+export function readingMinutes(content: string, wordsPerMinute = 200): number {
+  if (!content) return 1;
   // Strip code blocks and markdown symbols for closer word count approximation
   const cleanText = content
     .replace(/```[\s\S]*?```/g, '')
@@ -13,6 +13,5 @@ export function calculateReadingTime(content: string, wordsPerMinute = 200): str
     .trim();
 
   const words = cleanText.split(/\s+/).filter(Boolean).length;
-  const minutes = Math.max(1, Math.ceil(words / wordsPerMinute));
-  return `${minutes} min read`;
+  return Math.max(1, Math.ceil(words / wordsPerMinute));
 }

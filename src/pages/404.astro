@@ -1,40 +1,93 @@
 ---
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import { siteConfig } from '@/config/site';
+import { ui } from '@/i18n/ui';
+import { localizePath } from '@/i18n/utils';
 
 /**
- * Custom 404 Page
- * User-friendly page with navigation options when route is not found.
+ * Custom 404 Page — Quiet Editorial shell.
+ * Static output is English; the inline script swaps the copy and targets to
+ * Indonesian when the missing path lives under `/id`.
  */
+const messages = {
+  en: {
+    title: ui.en['notFound.title'],
+    description: ui.en['notFound.description'],
+    home: ui.en['notFound.home'],
+    archive: ui.en['notFound.archive']
+  },
+  id: {
+    title: ui.id['notFound.title'],
+    description: ui.id['notFound.description'],
+    home: ui.id['notFound.home'],
+    archive: ui.id['notFound.archive']
+  }
+};
+
+const paths = {
+  en: {
+    home: localizePath('/', 'en'),
+    archive: localizePath('/archive', 'en')
+  },
+  id: {
+    home: localizePath('/', 'id'),
+    archive: localizePath('/archive', 'id')
+  }
+};
 ---
 
-<BaseLayout title={`Page Not Found | ${siteConfig.name}`}>
-  <div class="mx-auto flex min-h-[60vh] max-w-2xl flex-col items-center justify-center px-4 py-16 text-center">
-    <div class="inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-primary-100 text-primary-600 dark:bg-primary-950 dark:text-primary-400">
-      <span class="text-2xl font-black">404</span>
-    </div>
+<BaseLayout
+  title={`${messages.en.title} | ${siteConfig.name}`}
+  description={messages.en.description}
+>
+  <section class="py-gutter-xl md:py-section flex flex-col items-start gap-gutter-md max-w-2xl">
+    <p class="eyebrow tabular-nums">404</p>
 
-    <h1 class="mt-6 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl dark:text-white">
-      Page Not Found
+    <h1
+      data-i18n="title"
+      class="font-display text-display-lg-mobile md:text-display-lg text-light-on-surface text-balance"
+    >
+      {messages.en.title}
     </h1>
 
-    <p class="mt-3 text-base text-slate-600 dark:text-slate-400">
-      The page or article you are looking for does not exist or has been relocated.
+    <p
+      data-i18n="description"
+      class="font-body text-body-lg text-light-on-surface-variant text-pretty max-w-prose"
+    >
+      {messages.en.description}
     </p>
 
-    <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
-      <a
-        href="/"
-        class="inline-flex h-10 items-center justify-center rounded-lg bg-primary-600 px-5 text-sm font-semibold text-white shadow-xs transition hover:bg-primary-700 dark:hover:bg-primary-500"
-      >
-        Return to Home
+    <div class="flex flex-wrap items-center gap-gutter-md pt-gutter-sm">
+      <a id="not-found-home" href={paths.en.home} class="btn-primary">
+        <span data-i18n="home">{messages.en.home}</span>
       </a>
       <a
-        href="/archives"
-        class="inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+        id="not-found-archive"
+        href={paths.en.archive}
+        class="link-underline font-body text-body-md text-light-primary"
       >
-        Search Archives
+        <span data-i18n="archive">{messages.en.archive}</span>
       </a>
     </div>
-  </div>
+  </section>
+
+  <script
+    is:inline
+    define:vars={{ messages, paths, siteName: siteConfig.name }}
+  >
+    (function () {
+      if (window.location.pathname.indexOf('/id') !== 0) return;
+      var msg = messages.id;
+      document.documentElement.lang = 'id';
+      document.title = msg.title + ' | ' + siteName;
+      document.querySelectorAll('[data-i18n]').forEach(function (el) {
+        var key = el.getAttribute('data-i18n');
+        if (msg[key]) el.textContent = msg[key];
+      });
+      var home = document.getElementById('not-found-home');
+      var archive = document.getElementById('not-found-archive');
+      if (home) home.setAttribute('href', paths.id.home);
+      if (archive) archive.setAttribute('href', paths.id.archive);
+    })();
+  </script>
 </BaseLayout>

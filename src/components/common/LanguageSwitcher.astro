@@ -1,0 +1,51 @@
+---
+import { LOCALES, LOCALE_LABELS, LOCALE_HTML_LANG, type Locale } from '@/i18n/config';
+import { switchLocale, useTranslations } from '@/i18n/utils';
+
+/**
+ * Editorial language switcher (ID / EN).
+ * Renders real anchor links to the same page under the other locale so the
+ * switcher works without client JavaScript and preserves the current route.
+ */
+interface Props {
+  lang: Locale;
+}
+
+const { lang } = Astro.props;
+const t = useTranslations(lang);
+---
+
+<div
+  class="flex items-center gap-gutter-xs border-l border-light-outline-variant pl-gutter-md"
+  role="group"
+  aria-label={t('nav.langLabel')}
+>
+  {
+    LOCALES.map((locale, index) => (
+      <>
+        {index > 0 && (
+          <span
+            class="font-label text-label-sm text-light-outline-variant"
+            aria-hidden="true"
+          >
+            /
+          </span>
+        )}
+        <a
+          href={switchLocale(Astro.url.pathname, locale)}
+          hreflang={LOCALE_HTML_LANG[locale]}
+          lang={LOCALE_HTML_LANG[locale]}
+          aria-current={locale === lang ? 'true' : undefined}
+          class:list={[
+            'font-label text-label-sm transition-colors duration-state-change ease-state-change',
+            locale === lang
+              ? 'text-light-primary font-bold'
+              : 'text-light-on-surface-variant hover:text-light-on-surface'
+          ]}
+        >
+          {LOCALE_LABELS[locale]}
+        </a>
+      </>
+    ))
+  }
+</div>

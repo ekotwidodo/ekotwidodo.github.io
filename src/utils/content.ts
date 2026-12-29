@@ -8,7 +8,12 @@ import { getCollection, type CollectionEntry } from 'astro:content';
 export type ArticleEntry = CollectionEntry<'articles'>;
 export type ResearchEntry = CollectionEntry<'research'>;
 export type ProjectEntry = CollectionEntry<'projects'>;
-export type AboutEntry = CollectionEntry<'about'>;
+export type TalkEntry = CollectionEntry<'talks'>;
+
+/** Canonical slug derived from a content collection entry id (strips extension). */
+export function entrySlug(id: string): string {
+  return id.replace(/\.(md|mdx)$/, '');
+}
 
 function isTemplate(id: string): boolean {
   const normalized = id.toLowerCase().replace(/\\/g, '/');
@@ -44,39 +49,9 @@ export async function getAllArticles(): Promise<ArticleEntry[]> {
 }
 
 /**
- * Fetch featured articles sorted by featuredOrder ascending (if present), then date descending
- */
-export async function getFeaturedArticles(limit: number = 5): Promise<ArticleEntry[]> {
-  const articles = await getAllArticles();
-  const featured = articles.filter((a) => a.data.featured);
-
-  const sorted = featured.sort((a, b) => {
-    // If both have featuredOrder, sort by order ascending
-    if (a.data.featuredOrder !== undefined && b.data.featuredOrder !== undefined) {
-      if (a.data.featuredOrder !== b.data.featuredOrder) {
-        return a.data.featuredOrder - b.data.featuredOrder;
-      }
-    } else if (a.data.featuredOrder !== undefined) {
-      return -1;
-    } else if (b.data.featuredOrder !== undefined) {
-      return 1;
-    }
-
-    // Default to date descending
-    const timeA = new Date(a.data.date).getTime();
-    const timeB = new Date(b.data.date).getTime();
-    return timeB - timeA;
-  });
-
-  // Strictly enforce maximum of 5 featured articles
-  const effectiveLimit = Math.min(Math.max(1, limit), 5);
-  return sorted.slice(0, effectiveLimit);
-}
-
-/**
  * Fetch all articles belonging to a specific series, sorted by part number ascending
  */
-export async function getArticlesBySeries(seriesName: string): Promise<ArticleEntry[]> {
+async function getArticlesBySeries(seriesName: string): Promise<ArticleEntry[]> {
   const articles = await getAllArticles();
   const normalizedTarget = seriesName.trim().toLowerCase();
 
@@ -133,38 +108,9 @@ export async function getSeriesNavigation(
 }
 
 /**
- * Extract all distinct series names with article counts
- */
-export async function getAllSeries(): Promise<{ name: string; count: number; articles: ArticleEntry[] }[]> {
-  const articles = await getAllArticles();
-  const seriesMap = new Map<string, ArticleEntry[]>();
-
-  for (const article of articles) {
-    if (article.data.series?.name) {
-      const name = article.data.series.name.trim();
-      const existing = seriesMap.get(name) || [];
-      existing.push(article);
-      seriesMap.set(name, existing);
-    }
-  }
-
-  const result: { name: string; count: number; articles: ArticleEntry[] }[] = [];
-  for (const [name, seriesArticles] of seriesMap.entries()) {
-    seriesArticles.sort((a, b) => (a.data.series?.part ?? 0) - (b.data.series?.part ?? 0));
-    result.push({
-      name,
-      count: seriesArticles.length,
-      articles: seriesArticles
-    });
-  }
-
-  return result.sort((a, b) => a.name.localeCompare(b.name));
-}
-
-/**
  * Fetch all research entries sorted by year and datetime descending
  */
-export async function getAllResearch(): Promise<ResearchEntry[]> {
+async function getAllResearch(): Promise<ResearchEntry[]> {
   const research = await getCollection('research', ({ id, data }) => {
     if (isTemplate(id)) return false;
     return !data.draft;
@@ -195,51 +141,89 @@ export async function getAllProjects(): Promise<ProjectEntry[]> {
 }
 
 /**
- * Fetch the single author profile / about document
+ * Fetch all talks sorted by datetime descending
  */
-export async function getAboutProfile(): Promise<AboutEntry | undefined> {
-  const aboutEntries = await getCollection('about');
-  return aboutEntries[0];
+export async function getAllTalks(): Promise<TalkEntry[]> {
+  const talks = await getCollection('talks', ({ id, data }) => {
+    if (isTemplate(id)) return false;
+    return !data.draft;
+  });
+  return talks.sort((a, b) => {
+    const diff = new Date(b.data.date).getTime() - new Date(a.data.date).getTime();
+    if (diff !== 0) return diff;
+    return b.id.localeCompare(a.id);
+  });
 }
 
 /**
- * Extract distinct tags from articles
+ * Normalized "Projects & Research" index entry.
+ * Merges the `projects` and `research` collections into a single stream that
+ * powers the home section and the archive `projects` tab.
  */
-export async function getAllTags(): Promise<string[]> {
-  const articles = await getAllArticles();
-  const tagsSet = new Set<string>();
-  for (const article of articles) {
-    if (article.data.tags) {
-      for (const tag of article.data.tags) {
-        tagsSet.add(tag);
-      }
-    }
-  }
-  return Array.from(tagsSet).sort();
+export interface WorkIndexEntry {
+  kind: 'project' | 'research';
+  id: string;
+  title: string;
+  summary: string;
+  date: Date;
+  year: number;
+  tags: string[];
+  role?: string;
+  status?: string;
+  venue?: string;
+  url?: string;
+  repoUrl?: string;
+}
+
+export async function getWorkIndex(): Promise<WorkIndexEntry[]> {
+  const [projects, research] = await Promise.all([getAllProjects(), getAllResearch()]);
+
+  const entries: WorkIndexEntry[] = [
+    ...projects.map((project) => ({
+      kind: 'project' as const,
+      id: project.id,
+      title: project.data.title,
+      summary: project.data.description,
+      date: new Date(project.data.date),
+      year: new Date(project.data.date).getFullYear(),
+      tags: project.data.technologies ?? [],
+      role: project.data.role || undefined,
+      status: project.data.status,
+      url: project.data.demoUrl || undefined,
+      repoUrl: project.data.repoUrl || undefined
+    })),
+    ...research.map((item) => ({
+      kind: 'research' as const,
+      id: item.id,
+      title: item.data.title,
+      summary: item.data.abstract,
+      date: new Date(item.data.date),
+      year: item.data.year,
+      tags: item.data.keywords ?? [],
+      venue: item.data.venue || undefined,
+      status: item.data.status,
+      url: item.data.url || (item.data.doi ? `https://doi.org/${item.data.doi}` : undefined)
+    }))
+  ];
+
+  return entries.sort((a, b) => b.date.getTime() - a.date.getTime());
 }
 
 /**
- * Extract distinct categories from articles
+ * Distinct years across every archiveable collection, newest first.
+ * Used to populate the archive year filter.
  */
-export async function getAllCategories(): Promise<string[]> {
-  const articles = await getAllArticles();
-  const categoriesSet = new Set<string>();
-  for (const article of articles) {
-    if (article.data.category) {
-      categoriesSet.add(article.data.category);
-    }
-  }
-  return Array.from(categoriesSet).sort();
-}
+export async function getAllArchiveYears(): Promise<number[]> {
+  const [articles, work, talks] = await Promise.all([
+    getAllArticles(),
+    getWorkIndex(),
+    getAllTalks()
+  ]);
 
-/**
- * Extract distinct publication years from articles
- */
-export async function getAllArticleYears(): Promise<number[]> {
-  const articles = await getAllArticles();
-  const yearsSet = new Set<number>();
-  for (const article of articles) {
-    yearsSet.add(new Date(article.data.date).getFullYear());
-  }
-  return Array.from(yearsSet).sort((a, b) => b - a);
+  const years = new Set<number>();
+  for (const article of articles) years.add(new Date(article.data.date).getFullYear());
+  for (const item of work) years.add(item.year);
+  for (const talk of talks) years.add(new Date(talk.data.date).getFullYear());
+
+  return Array.from(years).sort((a, b) => b - a);
 }
